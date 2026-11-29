@@ -10,13 +10,10 @@ export default function CountryStats({countryStats}) {
 
     const maxVisits = countryStats[0]?.visits ?? 0;
 
-    const countryLabels = {
-        DE: "Deutschland",
-        US: "USA",
-        GB: "Vereinigtes Königreich",
-        AT: "Österreich",
-        FR: "Frankreich",
-    };
+    const countryLabels = new Intl.DisplayNames(
+        ["de"],
+        {type: "region"}
+    );
 
     return (
         <Card>
@@ -29,7 +26,15 @@ export default function CountryStats({countryStats}) {
 
                     countryStats.map((country) => {
 
-                            const label = countryLabels[country.country] ?? country.country;
+                            let label = "Unbekannt";
+                            if (/^[A-Z]{2}$/.test(country.country ?? "")) {
+                                try {
+                                    label = countryLabels.of(country.country);
+                                } catch {
+                                    label = "Unbekannt";
+                                }
+                            }
+
                             const percent = maxVisits > 0
                                 ? (country.visits / maxVisits) * 100
                                 : 0;
