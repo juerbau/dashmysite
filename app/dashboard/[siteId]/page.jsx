@@ -20,6 +20,7 @@ import {getLanguageStats} from "@/lib/analytics/getLanguageStats";
 import LanguageStats from "@/ui/components/analytics/LanguageStats";
 import { canAccessSite } from "@/lib/auth/siteAccess";
 import { notFound } from "next/navigation";
+import isValidSiteId from "@/lib/validation/isValidSiteId";
 
 
 export default async function DashboardPage({ params, searchParams }) {
@@ -27,8 +28,8 @@ export default async function DashboardPage({ params, searchParams }) {
     const { period: requestedPeriod } = await searchParams;
     const period = normalizePeriod(requestedPeriod);
 
-    if (!/^[1-9]\d*$/.test(requestedSiteId)) {
-        return <p>Ungültige Website-ID.</p>;
+    if (!isValidSiteId(requestedSiteId)) {
+        notFound();
     }
 
     if (!(await canAccessSite(requestedSiteId))) {
