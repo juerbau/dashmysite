@@ -1,6 +1,6 @@
 
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
+import {notFound, redirect} from "next/navigation";
 
 import { auth } from "@/lib/auth/auth";
 import AppSidebar from "@/ui/components/AppSidebar";
@@ -17,14 +17,18 @@ export default async function DashboardLayout({ children }) {
         headers: await headers(),
     });
 
-    if (!session || session.user.role !== "admin") {
+    if (!session) {
         redirect("/login");
+    }
+
+    if (!["admin", "user"].includes(session.user.role)) {
+        notFound();
     }
 
     return (
         <TooltipProvider>
             <SidebarProvider>
-                <AppSidebar />
+                <AppSidebar role={session.user.role}/>
 
                 <SidebarInset>
                     <header className="flex h-16 shrink-0 items-center gap-4 border-b px-6">

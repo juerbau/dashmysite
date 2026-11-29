@@ -18,16 +18,21 @@ import {getOperatingSystemStats} from "@/lib/analytics/getOperatingSystemStats";
 import OperatingSystemStats from "@/ui/components/analytics/OperatingSystemStats";
 import {getLanguageStats} from "@/lib/analytics/getLanguageStats";
 import LanguageStats from "@/ui/components/analytics/LanguageStats";
+import { canAccessSite } from "@/lib/auth/siteAccess";
+import { notFound } from "next/navigation";
 
 
-export default async function DashboardPage({params, searchParams}) {
-    const {siteId: requestedSiteId} = await params;
-    const {period: requestedPeriod} = await searchParams;
-
+export default async function DashboardPage({ params, searchParams }) {
+    const { siteId: requestedSiteId } = await params;
+    const { period: requestedPeriod } = await searchParams;
     const period = normalizePeriod(requestedPeriod);
 
     if (!/^[1-9]\d*$/.test(requestedSiteId)) {
         return <p>Ungültige Website-ID.</p>;
+    }
+
+    if (!(await canAccessSite(requestedSiteId))) {
+        notFound();
     }
 
     const site = await getSiteStats(requestedSiteId, period);

@@ -9,10 +9,38 @@ import {
 } from "@/ui/components/shadcn/card";
 import {Button} from "@/ui/components/shadcn/button";
 import {Globe} from "lucide-react";
+import { headers } from "next/headers";
+import { redirect, notFound } from "next/navigation";
+import { auth } from "@/lib/auth/auth";
+import { findSitesByUserId } from "@/lib/database/repositories/siteUsers";
 
 
 export default async function DashboardPage() {
-    const sites = await findAll();
+    const session = await auth.api.getSession({
+        headers: await headers(),
+    });
+
+    if (!session) {
+        redirect("/login");
+    }
+
+    let sites;
+
+    if (session.user.role === "admin") {
+        sites = await findAll();
+    } else if (session.user.role === "user") {
+        sites = await findSitesByUserId(session.user.id);
+
+        if (sites.length === 1) {
+            redirect(`/dashboard/${sites[0].id}`);
+        }
+    } else {
+        notFound();
+    }
+
+    if (sites.length === 0) {
+        return <p>Keine Webseitenprojekte vorhanden.</p>;
+    }
 
     return (
         <main className="flex flex-col gap-4">
