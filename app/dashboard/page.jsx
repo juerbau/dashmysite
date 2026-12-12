@@ -13,6 +13,7 @@ import { headers } from "next/headers";
 import { redirect, notFound } from "next/navigation";
 import { auth } from "@/lib/auth/auth";
 import { findSitesByUserId } from "@/lib/database/repositories/siteUsers";
+import CreateSiteDialog from "@/ui/components/CreateSiteDialog";
 
 
 export default async function DashboardPage() {
@@ -38,19 +39,26 @@ export default async function DashboardPage() {
         notFound();
     }
 
-    if (sites.length === 0) {
+    if (sites.length === 0 && session.user.role !== "admin") {
         return <p>Keine Webseitenprojekte vorhanden.</p>;
     }
 
     return (
         <main className="flex flex-col gap-4">
-            <h1 className="text-3xl font-semibold tracking-tight">
-                Webseitenprojekte
-            </h1>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <h1 className="text-2xl font-bold">
+                        Webseitenprojekte
+                    </h1>
+                    <p className="text-muted-foreground">
+                        Wähle eine Website aus, um ihre Statistiken anzusehen.
+                    </p>
+                </div>
 
-            <p className="text-lg text-muted-foreground">
-                Wähle eine Website aus, um ihre Statistiken anzusehen.
-            </p>
+                {session.user.role === "admin" && (
+                    <CreateSiteDialog />
+                )}
+            </div>
 
             <div className="flex flex-wrap gap-4">
                 {sites.map((site) => (
