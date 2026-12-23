@@ -314,3 +314,282 @@ und die Überprüfung des späteren Produktivbetriebs.
 Insbesondere die langfristige Wirksamkeit des Keepalive-Verfahrens
 gegen die automatische Löschung inaktiver Datenbanken
 muss im Produktivbetrieb überprüft werden.
+
+## Deployment auf dem VPS
+
+Der Redis-Keepalive-Worker wird unabhängig von der
+DashMySite-Anwendung auf einem Ubuntu-VPS betrieben.
+
+### Technische Umgebung
+
+- Betriebssystem: Ubuntu 24.04 LTS
+- Node.js: 24 LTS (systemweite Installation)
+- Dienstbenutzer: `pulse`
+- Prozessverwaltung und Zeitsteuerung: systemd
+- Protokollierung: systemd-Journal
+
+### Verzeichnisstruktur
+
+```text
+/opt/pulse/
+├── development/
+│   └── monitoring/
+└── production/
+    └── monitoring/
+        ├── .env
+        ├── redis-keepalive.mjs
+        └── logs/
+```
+
+Das Entwicklungsverzeichnis dient als Zwischenstation
+für die Übertragung neuer Worker-Versionen.
+
+Das Produktionsverzeichnis enthält den produktiv
+ausgeführten Worker und seine Konfiguration.
+
+### Eigentümer und Zugriffsrechte
+
+| Pfad | Eigentümer | Rechte |
+| --- | --- | --- |
+| `/opt/pulse` | `root:root` | `755` |
+| `development/` | `juerbau:juerbau` | `700` |
+| `development/monitoring/` | `juerbau:juerbau` | `700` |
+| `production/` | `root:pulse` | `750` |
+| `production/monitoring/` | `root:pulse` | `750` |
+| `redis-keepalive.mjs` | `root:pulse` | `640` |
+| `.env` | `root:pulse` | `640` |
+| `logs/` | `pulse:pulse` | `700` |
+
+Der Dienstbenutzer `pulse` besitzt keine interaktive
+Login-Shell und keine administrativen Berechtigungen.
+
+Er kann den produktiven Worker und dessen Konfiguration
+lesen, aber nicht verändern.
+
+Das Verzeichnis `logs/` ist für spätere Erweiterungen
+vorgesehen und wird derzeit nicht verwendet.
+Die Protokollierung erfolgt ausschließlich über
+das systemd-Journal.
+
+### Übertragung und Installation des Workers
+
+Die Entwicklung und Versionierung des Workers erfolgen
+innerhalb des DashMySite-Repositories.
+
+Die Bereitstellung auf dem VPS erfolgt manuell.
+
+#### 1. Worker auf den VPS übertragen
+
+Auf dem lokalen Entwicklungsrechner aus dem
+Hauptverzeichnis des DashMySite-Repositories:
+
+```bash
+scp workers/monitoring/redis-keepalive.mjs \
+  juerbau:/opt/pulse/development/monitoring/
+```
+
+#### 2. Worker produktiv installieren
+
+Auf dem VPS:
+
+```bash
+sudo install -o root -g pulse -m 640 \
+  /opt/pulse/development/monitoring/redis-keepalive.mjs \
+  /opt/pulse/production/monitoring/redis-keepalive.mjs
+```
+
+Der Installationsbefehl setzt gleichzeitig die vorgesehenen
+Eigentümer und Zugriffsrechte.
+
+#### 3. Umgebungskonfiguration anlegen
+
+Bei der erstmaligen Installation wird die produktive
+Konfigurationsdatei angelegt:
+
+```bash
+sudo install -o root -g pulse -m 640 /dev/null \
+  /opt/pulse/production/monitoring/.env
+```
+
+**Achtung:** Dieser Befehl darf bei einer bereits vorhandenen
+Konfigurationsdatei nicht erneut ausgeführt werden, da er
+deren Inhalt überschreibt.
+
+Anschließend werden die benötigten Umgebungsvariablen
+eingetragen:
+
+```bash
+sudo nano /opt/pulse/production/monitoring/.env
+```
+
+Die Zugangsdaten werden weder im Git-Repository gespeichert
+noch gemeinsam mit dem Worker übertragen.
+
+Bei regulären Worker-Updates bleibt die vorhandene
+Umgebungskonfiguration unverändert.
+
+#### 4. Manuelle Funktionsprüfung
+
+```bash
+sudo -u pulse /usr/local/bin/node \
+  --env-file=/opt/pulse/production/monitoring/.env \
+  /opt/pulse/production/monitoring/redis-keepalive.mjs
+```
+
+Anschließend kann der Exit-Code überprüft werden:
+
+```bash
+echo $?
+```
+
+Bei erfolgreicher Verarbeitung aller konfigurierten
+Redis-Datenbanken lautet der Exit-Code `0`.
+
+## Automatisierte Ausführung mit systemd
+
+Der Worker wird täglich um 04:00 Uhr deutscher Ortszeit
+automatisch ausgeführt.
+
+Die Ausführung erfolgt über einen systemd-Service vom
+Typ `oneshot` in Verbindung mit einem systemd-Timer.
+
+Ein dauerhaft laufender Node.js-Prozess ist nicht erforderlich.
+
+### systemd-Service
+
+Datei: `/etc/systemd/system/pulse-redis-keepalive.service`
+
+```ini
+[Unit]
+Description=Pulse Redis Keepalive Worker
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=pulse
+Group=pulse
+WorkingDirectory=/opt/pulse/production/monitoring
+ExecStart=/usr/local/bin/node --env-file=/opt/pulse/production/monitoring/.env /opt/pulse/production/monitoring/redis-keepalive.mjs
+
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+UMask=0077
+
+StandardOutput=journal
+StandardError=journal
+```
+
+Der Service wird mit den eingeschränkten Berechtigungen
+des Systembenutzers `pulse` ausgeführt.
+
+Nach Abschluss der Verarbeitung beendet sich der
+Node.js-Prozess selbstständig.
+
+### systemd-Timer
+
+Datei: `/etc/systemd/system/pulse-redis-keepalive.timer`
+
+```ini
+[Unit]
+Description=Daily Pulse Redis Keepalive Timer
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 Europe/Berlin
+Persistent=true
+AccuracySec=1s
+Unit=pulse-redis-keepalive.service
+
+[Install]
+WantedBy=timers.target
+```
+
+Die explizite Zeitzonenangabe berücksichtigt automatisch
+die deutsche Sommer- und Winterzeit.
+
+Durch `Persistent=true` wird eine während eines
+Serverausfalls verpasste Ausführung nach erneuter
+Aktivierung des Timers nachgeholt.
+
+### Validierung der Konfiguration
+
+```bash
+sudo systemd-analyze verify \
+  /etc/systemd/system/pulse-redis-keepalive.service \
+  /etc/systemd/system/pulse-redis-keepalive.timer
+```
+
+Überprüfung der nächsten drei Ausführungstermine:
+
+```bash
+systemd-analyze calendar \
+  --iterations=3 '*-*-* 04:00:00 Europe/Berlin'
+```
+
+### Aktivierung
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now pulse-redis-keepalive.timer
+```
+
+Der Timer wird dadurch sofort aktiviert und bei
+zukünftigen Serverstarts automatisch gestartet.
+
+Der Service selbst wird nicht dauerhaft aktiviert,
+sondern bei Bedarf durch den Timer gestartet.
+
+### Manuelle Ausführung über systemd
+
+```bash
+sudo systemctl start pulse-redis-keepalive.service
+```
+
+Überprüfung des Service-Status:
+
+```bash
+sudo systemctl status pulse-redis-keepalive.service --no-pager
+```
+
+Der Status `inactive (dead)` ist nach einer erfolgreichen
+Ausführung eines One-shot-Service ohne `RemainAfterExit`
+normal.
+
+### Überprüfung des Timers
+
+```bash
+systemctl status pulse-redis-keepalive.timer --no-pager
+```
+
+Anzeige des nächsten und letzten Ausführungstermins:
+
+```bash
+systemctl list-timers pulse-redis-keepalive.timer
+```
+
+### Protokollierung und Fehleranalyse
+
+Anzeige der letzten 50 Journaleinträge:
+
+```bash
+sudo journalctl -u pulse-redis-keepalive.service \
+  -n 50 --no-pager
+```
+
+Anzeige der heutigen Journaleinträge:
+
+```bash
+sudo journalctl -u pulse-redis-keepalive.service \
+  --since today --no-pager
+```
+
+Bei einem Exit-Code ungleich `0` erkennt systemd
+die Ausführung als fehlgeschlagen.
+
+Der Timer bleibt weiterhin aktiv und startet den
+Worker zum nächsten regulären Ausführungstermin.
+
+Automatische Wiederholungsversuche und
+Fehlerbenachrichtigungen sind derzeit nicht implementiert.
