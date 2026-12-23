@@ -62,7 +62,7 @@ export default async function DashboardPage() {
 
             <div className="flex flex-wrap gap-4">
                 {sites.map((site) => (
-                    <Card key={site.id} className="w-full sm:w-70">
+                    <Card key={site.id} className="flex flex-col w-full sm:w-70">
                         <CardHeader className="space-y-2">
                             <CardTitle className="mx-auto">
                                 <div className="flex items-center gap-2 text-xl">
@@ -79,15 +79,22 @@ export default async function DashboardPage() {
                                 </div>
                             </CardDescription>
                         </CardHeader>
-                        <CardContent className="mx-auto">
+                        <CardContent className="mt-auto flex flex-col gap-2">
                             <Button
                                 asChild
-                                className="cursor-pointer mt-2"
+                                className="cursor-pointer"
                             >
                                 <Link href={`/dashboard/${site.id}`}>
                                     Zum Dashboard
                                 </Link>
                             </Button>
+                            {session.user.role === "admin" && (
+                                <Button asChild variant="outline">
+                                    <Link href={`/dashboard/${site.id}/manage`}>
+                                        Verwalten
+                                    </Link>
+                                </Button>
+                            )}
                         </CardContent>
                     </Card>
 
