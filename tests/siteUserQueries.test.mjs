@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {
     findUsersBySiteId,
     assignUserToSite,
-    findUserByEmail
+    findUserByEmail,
+    removeUserFromSite
 } from "../lib/database/repositories/siteUserQueries.mjs";
 
 
@@ -240,6 +241,85 @@ test("findUserByEmail reicht Datenbankfehler weiter", async () => {
 
     await assert.rejects(
         findUserByEmail("user@example.com", mockDatabase),
+        error => error === databaseError
+    );
+});
+
+test("removeUserFromSite verwendet die korrekte SQL-Abfrage", async () => {
+    const userId = "test-user-1";
+    const siteId = "9223372036854775807";
+
+    let capturedQuery;
+
+    const mockDatabase = {
+        async query(sql, params) {
+            capturedQuery = {sql, params};
+
+            return {rows: []};
+        }
+    };
+
+    await removeUserFromSite(userId, siteId, mockDatabase);
+
+    assert.equal(
+        capturedQuery.sql.replace(/\s+/g, " ").trim(),
+        "DELETE FROM public.site_users WHERE user_id = $1 AND site_id = $2 RETURNING user_id, site_id;"
+    );
+
+    assert.deepEqual(capturedQuery.params, [userId, siteId]);
+});
+
+
+test("removeUserFromSite gibt die entfernte Zuordnung zurück", async () => {
+    const assignment = {
+        user_id: "test-user-1",
+        site_id: "2"
+    };
+
+    const mockDatabase = {
+        async query() {
+            return {rows: [assignment]};
+        }
+    };
+
+    const result = await removeUserFromSite(
+        "test-user-1",
+        "2",
+        mockDatabase
+    );
+
+    assert.deepEqual(result, assignment);
+});
+
+
+test("removeUserFromSite gibt bei fehlender Zuordnung null zurück", async () => {
+    const mockDatabase = {
+        async query() {
+            return {rows: []};
+        }
+    };
+
+    const result = await removeUserFromSite(
+        "test-user-1",
+        "2",
+        mockDatabase
+    );
+
+    assert.equal(result, null);
+});
+
+
+test("removeUserFromSite reicht Datenbankfehler weiter", async () => {
+    const databaseError = new Error("Datenbankfehler");
+
+    const mockDatabase = {
+        async query() {
+            throw databaseError;
+        }
+    };
+
+    await assert.rejects(
+        removeUserFromSite("test-user-1", "2", mockDatabase),
         error => error === databaseError
     );
 });

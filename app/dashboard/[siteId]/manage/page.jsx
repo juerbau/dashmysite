@@ -12,6 +12,7 @@ import {
 } from "@/ui/components/shadcn/card";
 import AddSiteUserDialog from "@/ui/components/AddSiteUserDialog";
 import CredentialField from "@/ui/components/CredentialField";
+import RemoveSiteUserDialog from "@/ui/components/RemoveSiteUserDialog";
 
 
 
@@ -122,15 +123,25 @@ export default async function ManageSitePage({params}) {
                             {users.map((user) => (
                                 <li
                                     key={user.id}
-                                    className="space-y-1 py-3 first:pt-0 last:pb-0"
+                                    className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0"
                                 >
-                                    <p className="font-medium break-words">
-                                        {user.name}
-                                    </p>
+                                    <div className="min-w-0 space-y-1">
+                                        <p className="font-medium break-words">
+                                            {user.name}
+                                        </p>
 
-                                    <p className="text-sm text-muted-foreground break-all">
-                                        {user.email}
-                                    </p>
+                                        <p className="text-sm text-muted-foreground break-all">
+                                            {user.email}
+                                        </p>
+                                    </div>
+
+                                    <RemoveSiteUserDialog
+                                        siteId={siteId}
+                                        siteName={site.name}
+                                        userId={user.id}
+                                        userName={user.name}
+                                        userEmail={user.email}
+                                    />
                                 </li>
                             ))}
                         </ul>
