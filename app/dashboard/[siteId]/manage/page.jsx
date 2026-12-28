@@ -2,14 +2,17 @@ import requireAdmin, {UnauthorizedError} from "@/lib/auth/requireAdmin";
 import {notFound} from "next/navigation";
 import isValidSiteId from "@/lib/validation/isValidSiteId";
 import {findById} from "@/lib/database/repositories/sites";
+import {findUsersBySiteId} from "@/lib/database/repositories/siteUsers";
 import {
     Card,
     CardHeader,
     CardTitle,
-    CardContent
+    CardContent,
+    CardAction
 } from "@/ui/components/shadcn/card";
-
+import AddSiteUserDialog from "@/ui/components/AddSiteUserDialog";
 import CredentialField from "@/ui/components/CredentialField";
+
 
 
 export default async function ManageSitePage({params}) {
@@ -34,6 +37,12 @@ export default async function ManageSitePage({params}) {
     if (!site) {
         notFound();
     }
+
+    if (!site) {
+        notFound();
+    }
+
+    const users = await findUsersBySiteId(siteId);
 
     return (
         <main className="space-y-6">
@@ -89,6 +98,43 @@ export default async function ManageSitePage({params}) {
                         label="Site-Key"
                         value={site.site_key}
                     />
+                </CardContent>
+            </Card>
+            <Card className="max-w-2xl">
+                <CardHeader>
+                    <CardTitle>Zugeordnete Benutzer</CardTitle>
+
+                    <CardAction>
+                        <AddSiteUserDialog
+                            siteId={siteId}
+                            siteName={site.name}
+                        />
+                    </CardAction>
+                </CardHeader>
+
+                <CardContent>
+                    {users.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">
+                            Dieser Website sind noch keine Benutzer zugeordnet.
+                        </p>
+                    ) : (
+                        <ul className="divide-y">
+                            {users.map((user) => (
+                                <li
+                                    key={user.id}
+                                    className="space-y-1 py-3 first:pt-0 last:pb-0"
+                                >
+                                    <p className="font-medium break-words">
+                                        {user.name}
+                                    </p>
+
+                                    <p className="text-sm text-muted-foreground break-all">
+                                        {user.email}
+                                    </p>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
                 </CardContent>
             </Card>
         </main>
