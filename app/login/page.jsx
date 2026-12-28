@@ -2,7 +2,7 @@
 
 import {useState} from "react";
 import {useRouter} from "next/navigation";
-
+import Link from "next/link";
 import {authClient} from "@/lib/auth/auth-client";
 import {Button} from "@/ui/components/shadcn/button";
 import {Card, CardContent, CardDescription, CardHeader, CardTitle} from "@/ui/components/shadcn/card";
@@ -89,6 +89,14 @@ export default function LoginPage() {
                                     value={password}
                                     onChange={(event) => setPassword(event.target.value)}
                                 />
+                            </div>
+                            <div className="flex justify-end">
+                                <Link
+                                    href="/forgot-password"
+                                    className="text-sm text-zinc-400 hover:text-zinc-50 hover:underline"
+                                >
+                                    Passwort vergessen?
+                                </Link>
                             </div>
 
                             {error && (
