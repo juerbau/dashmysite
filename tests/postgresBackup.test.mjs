@@ -20,7 +20,12 @@ import {
     verifyDump,
     backupDatabase,
     pruneBackups,
-    runWorker
+    runWorker,
+    createGlobalsDump,
+    verifyGlobalsDump,
+    backupGlobals,
+    pruneGlobalsBackups,
+    runBackupJob
 } from "../workers/backup/postgres-backup.mjs";
 
 
@@ -36,6 +41,8 @@ async function createTestBackupRoot(t) {
 
     await mkdir(join(root, "pulse"));
     await mkdir(join(root, "pulse_dev"));
+
+    await mkdir(join(root, "globals"));
 
     return root;
 }
@@ -68,6 +75,71 @@ function createMockExecFile({
         }
     };
 }
+
+
+function createMockGlobalsExecFile({
+                                       dumpFails = false,
+                                       verifyFails = false
+                                   } = {}) {
+    return async (command, args) => {
+        if (dumpFails) {
+            throw new Error("pg_dumpall fehlgeschlagen");
+        }
+
+        const filename = args
+            .find(arg => arg.startsWith("--file="))
+            .slice("--file=".length);
+
+        const content = verifyFails
+            ? "-- Unvollständige Sicherung"
+            : "-- PostgreSQL database cluster dump complete\n--\n";
+
+        await writeFile(filename, content);
+    };
+}
+
+
+function createMockBackupJobExecFile({
+                                         failedDatabases = [],
+                                         globalsFail = false
+                                     } = {}) {
+    const mockGlobalsExecFile = createMockGlobalsExecFile({
+        dumpFails: globalsFail
+    });
+
+    return async (command, args, options) => {
+        if (command === "/usr/bin/pg_dumpall") {
+            return mockGlobalsExecFile(command, args, options);
+        }
+
+        if (command === "/usr/bin/pg_dump") {
+            const database = args
+                .find(arg => arg.startsWith("--dbname="))
+                .slice("--dbname=".length);
+
+            if (failedDatabases.includes(database)) {
+                throw new Error("pg_dump fehlgeschlagen");
+            }
+
+            const filename = args
+                .find(arg => arg.startsWith("--file="))
+                .slice("--file=".length);
+
+            await writeFile(filename, "Test-Dump");
+
+            return;
+        }
+
+        if (command === "/usr/bin/pg_restore") {
+            await readFile(args[1]);
+
+            return;
+        }
+
+        throw new Error("Unbekannter Programmaufruf");
+    };
+}
+
 
 test("getBackupDate formatiert das Datum korrekt", () => {
     const date = new Date("2026-12-25T12:00:00Z");
@@ -523,4 +595,442 @@ test("runWorker erkennt das Fehlschlagen aller Sicherungen", async (t) => {
 
     assert.deepEqual(await readdir(join(backupRoot, "pulse")), []);
     assert.deepEqual(await readdir(join(backupRoot, "pulse_dev")), []);
+});
+
+test("createGlobalsDump übergibt die korrekten Argumente an pg_dumpall", async () => {
+    const filename = "/tmp/postgres-globals-2026-12-25.sql";
+
+    let capturedCall;
+
+    const mockExecFile = async (command, args, options) => {
+        capturedCall = { command, args, options };
+    };
+
+    await createGlobalsDump(filename, mockExecFile);
+
+    assert.deepEqual(capturedCall, {
+        command: "/usr/bin/pg_dumpall",
+        args: [
+            "--host=/var/run/postgresql",
+            "--port=5432",
+            "--username=pulse_backup",
+            "--database=pulse",
+            "--no-password",
+            "--globals-only",
+            "--no-role-passwords",
+            `--file=${filename}`
+        ],
+        options: {
+            timeout: 600000
+        }
+    });
+});
+
+
+test("createGlobalsDump behandelt fehlgeschlagene Programmaufrufe", async () => {
+    const mockExecFile = async () => {
+        throw new Error("Interner PostgreSQL-Fehler");
+    };
+
+    await assert.rejects(
+        createGlobalsDump("/tmp/globals.sql", mockExecFile),
+        {
+            name: "BackupError",
+            message: "Globale PostgreSQL-Objekte: pg_dumpall fehlgeschlagen."
+        }
+    );
+});
+
+test("verifyGlobalsDump akzeptiert eine vorhandene Abschlussmarkierung", async (t) => {
+    const backupRoot = await createTestBackupRoot(t);
+    const filename = join(backupRoot, "globals.sql");
+
+    await writeFile(
+        filename,
+        "-- PostgreSQL database cluster dump complete\n--\n"
+    );
+
+    await verifyGlobalsDump(filename);
+});
+
+
+test("verifyGlobalsDump lehnt unvollständige Sicherungen ab", async (t) => {
+    const backupRoot = await createTestBackupRoot(t);
+    const filename = join(backupRoot, "globals.sql");
+
+    await writeFile(filename, "-- Unvollständige Sicherung");
+
+    await assert.rejects(
+        verifyGlobalsDump(filename),
+        {
+            name: "BackupError",
+            message: "Globale PostgreSQL-Objekte: Abschlussmarkierung fehlt."
+        }
+    );
+});
+
+
+test("verifyGlobalsDump erkennt fehlende Sicherungsdateien", async (t) => {
+    const backupRoot = await createTestBackupRoot(t);
+    const filename = join(backupRoot, "fehlt.sql");
+
+    await assert.rejects(
+        verifyGlobalsDump(filename),
+        {
+            name: "BackupError",
+            message: "Globale PostgreSQL-Objekte: Sicherung konnte nicht gelesen werden."
+        }
+    );
+});
+
+test("backupGlobals veröffentlicht eine erfolgreiche Sicherung", async (t) => {
+    const backupRoot = await createTestBackupRoot(t);
+    const date = new Date("2026-12-25T10:00:00Z");
+
+    const destination = await backupGlobals({
+        date,
+        backupRoot,
+        execFileFn: createMockGlobalsExecFile()
+    });
+
+    assert.equal(
+        destination,
+        join(backupRoot, "globals", "postgres-globals-2026-12-25.sql")
+    );
+
+    assert.equal(
+        await readFile(destination, "utf8"),
+        "-- PostgreSQL database cluster dump complete\n--\n"
+    );
+
+    assert.equal(
+        (await stat(destination)).mode & 0o777,
+        0o600
+    );
+
+    assert.deepEqual(
+        await readdir(join(backupRoot, "globals")),
+        ["postgres-globals-2026-12-25.sql"]
+    );
+});
+
+test("backupGlobals ersetzt eine bestehende Sicherung bei Erfolg", async (t) => {
+    const backupRoot = await createTestBackupRoot(t);
+    const date = new Date("2026-12-25T10:00:00Z");
+
+    const filename = join(
+        backupRoot,
+        "globals",
+        "postgres-globals-2026-12-25.sql"
+    );
+
+    await writeFile(filename, "Alte Sicherung");
+
+    await backupGlobals({
+        date,
+        backupRoot,
+        execFileFn: createMockGlobalsExecFile()
+    });
+
+    assert.equal(
+        await readFile(filename, "utf8"),
+        "-- PostgreSQL database cluster dump complete\n--\n"
+    );
+});
+
+test("backupGlobals erhält eine alte Sicherung bei Dump-Fehler", async (t) => {
+    const backupRoot = await createTestBackupRoot(t);
+    const date = new Date("2026-12-25T10:00:00Z");
+
+    const filename = join(
+        backupRoot,
+        "globals",
+        "postgres-globals-2026-12-25.sql"
+    );
+
+    await writeFile(filename, "Alte Sicherung");
+
+    await assert.rejects(
+        backupGlobals({
+            date,
+            backupRoot,
+            execFileFn: createMockGlobalsExecFile({
+                dumpFails: true
+            })
+        })
+    );
+
+    assert.equal(
+        await readFile(filename, "utf8"),
+        "Alte Sicherung"
+    );
+
+    assert.deepEqual(
+        await readdir(join(backupRoot, "globals")),
+        ["postgres-globals-2026-12-25.sql"]
+    );
+});
+
+test("backupGlobals erhält eine alte Sicherung bei Überprüfungsfehler", async (t) => {
+    const backupRoot = await createTestBackupRoot(t);
+    const date = new Date("2026-12-25T10:00:00Z");
+
+    const filename = join(
+        backupRoot,
+        "globals",
+        "postgres-globals-2026-12-25.sql"
+    );
+
+    await writeFile(filename, "Alte Sicherung");
+
+    await assert.rejects(
+        backupGlobals({
+            date,
+            backupRoot,
+            execFileFn: createMockGlobalsExecFile({
+                verifyFails: true
+            })
+        })
+    );
+
+    assert.equal(
+        await readFile(filename, "utf8"),
+        "Alte Sicherung"
+    );
+
+    assert.deepEqual(
+        await readdir(join(backupRoot, "globals")),
+        ["postgres-globals-2026-12-25.sql"]
+    );
+});
+
+test("pruneGlobalsBackups behält die 14 jüngsten Sicherungen", async (t) => {
+    const backupRoot = await createTestBackupRoot(t);
+    const directory = join(backupRoot, "globals");
+
+    const filenames = Array.from({ length: 16 }, (_, index) => {
+        const day = String(index + 1).padStart(2, "0");
+
+        return `postgres-globals-2026-12-${day}.sql`;
+    });
+
+    for (const filename of filenames) {
+        await writeFile(join(directory, filename), "Sicherung");
+    }
+
+    const removed = await pruneGlobalsBackups({
+        backupRoot
+    });
+
+    assert.equal(removed, 2);
+
+    assert.deepEqual(
+        (await readdir(directory)).sort(),
+        filenames.slice(2)
+    );
+});
+
+test("pruneGlobalsBackups entfernt bei wenigen Sicherungen nichts", async (t) => {
+    const backupRoot = await createTestBackupRoot(t);
+    const directory = join(backupRoot, "globals");
+    const filename = "postgres-globals-2026-12-25.sql";
+
+    await writeFile(join(directory, filename), "Sicherung");
+
+    const removed = await pruneGlobalsBackups({
+        backupRoot
+    });
+
+    assert.equal(removed, 0);
+
+    assert.deepEqual(
+        await readdir(directory),
+        [filename]
+    );
+});
+
+test("pruneGlobalsBackups ignoriert fremde Dateien, Symlinks und Verzeichnisse", async (t) => {
+    const backupRoot = await createTestBackupRoot(t);
+    const directory = join(backupRoot, "globals");
+
+    await writeFile(
+        join(directory, "postgres-globals-2026-12-24.sql"),
+        "Alte Sicherung"
+    );
+
+    await writeFile(
+        join(directory, "postgres-globals-2026-12-25.sql"),
+        "Neue Sicherung"
+    );
+
+    await writeFile(
+        join(directory, "manuell.sql"),
+        "Manuelle Sicherung"
+    );
+
+    await symlink(
+        join(directory, "manuell.sql"),
+        join(directory, "postgres-globals-2026-12-01.sql")
+    );
+
+    await mkdir(
+        join(directory, "postgres-globals-2026-12-02.sql")
+    );
+
+    const removed = await pruneGlobalsBackups({
+        backupRoot,
+        retentionCount: 1
+    });
+
+    assert.equal(removed, 1);
+
+    assert.deepEqual(
+        (await readdir(directory)).sort(),
+        [
+            "manuell.sql",
+            "postgres-globals-2026-12-01.sql",
+            "postgres-globals-2026-12-02.sql",
+            "postgres-globals-2026-12-25.sql"
+        ]
+    );
+});
+
+test("pruneGlobalsBackups lehnt ungültige Aufbewahrungsanzahlen ab", async (t) => {
+    const backupRoot = await createTestBackupRoot(t);
+
+    for (const retentionCount of [0, -1, 1.5, NaN, Infinity]) {
+        await assert.rejects(
+            pruneGlobalsBackups({
+                backupRoot,
+                retentionCount
+            }),
+            {
+                name: "BackupError",
+                message: "Ungültige Aufbewahrungsanzahl."
+            }
+        );
+    }
+});
+
+test("runBackupJob erstellt alle drei Sicherungen erfolgreich", async (t) => {
+    const backupRoot = await createTestBackupRoot(t);
+
+    const result = await runBackupJob(
+        ["pulse", "pulse_dev"],
+        {
+            date: new Date("2026-12-25T10:00:00Z"),
+            backupRoot,
+            execFileFn: createMockBackupJobExecFile()
+        }
+    );
+
+    assert.equal(result.successCount, 3);
+    assert.equal(result.failureCount, 0);
+
+    assert.deepEqual(
+        await readdir(join(backupRoot, "pulse")),
+        ["pulse-2026-12-25.dump"]
+    );
+
+    assert.deepEqual(
+        await readdir(join(backupRoot, "pulse_dev")),
+        ["pulse_dev-2026-12-25.dump"]
+    );
+
+    assert.deepEqual(
+        await readdir(join(backupRoot, "globals")),
+        ["postgres-globals-2026-12-25.sql"]
+    );
+});
+
+test("runBackupJob erkennt einen Fehler bei der globalen Sicherung", async (t) => {
+    const backupRoot = await createTestBackupRoot(t);
+
+    const result = await runBackupJob(
+        ["pulse", "pulse_dev"],
+        {
+            date: new Date("2026-12-25T10:00:00Z"),
+            backupRoot,
+            execFileFn: createMockBackupJobExecFile({
+                globalsFail: true
+            })
+        }
+    );
+
+    assert.equal(result.successCount, 2);
+    assert.equal(result.failureCount, 1);
+
+    assert.deepEqual(
+        await readdir(join(backupRoot, "pulse")),
+        ["pulse-2026-12-25.dump"]
+    );
+
+    assert.deepEqual(
+        await readdir(join(backupRoot, "pulse_dev")),
+        ["pulse_dev-2026-12-25.dump"]
+    );
+
+    assert.deepEqual(
+        await readdir(join(backupRoot, "globals")),
+        []
+    );
+});
+
+test("runBackupJob erstellt globale Sicherungen trotz Datenbankfehler", async (t) => {
+    const backupRoot = await createTestBackupRoot(t);
+
+    const result = await runBackupJob(
+        ["pulse", "pulse_dev"],
+        {
+            date: new Date("2026-12-25T10:00:00Z"),
+            backupRoot,
+            execFileFn: createMockBackupJobExecFile({
+                failedDatabases: ["pulse"]
+            })
+        }
+    );
+
+    assert.equal(result.successCount, 2);
+    assert.equal(result.failureCount, 1);
+
+    assert.deepEqual(
+        await readdir(join(backupRoot, "pulse")),
+        []
+    );
+
+    assert.deepEqual(
+        await readdir(join(backupRoot, "pulse_dev")),
+        ["pulse_dev-2026-12-25.dump"]
+    );
+
+    assert.deepEqual(
+        await readdir(join(backupRoot, "globals")),
+        ["postgres-globals-2026-12-25.sql"]
+    );
+});
+
+test("runBackupJob erkennt das Fehlschlagen aller drei Sicherungen", async (t) => {
+    const backupRoot = await createTestBackupRoot(t);
+
+    const result = await runBackupJob(
+        ["pulse", "pulse_dev"],
+        {
+            date: new Date("2026-12-25T10:00:00Z"),
+            backupRoot,
+            execFileFn: createMockBackupJobExecFile({
+                failedDatabases: ["pulse", "pulse_dev"],
+                globalsFail: true
+            })
+        }
+    );
+
+    assert.equal(result.successCount, 0);
+    assert.equal(result.failureCount, 3);
+
+    for (const directory of ["pulse", "pulse_dev", "globals"]) {
+        assert.deepEqual(
+            await readdir(join(backupRoot, directory)),
+            []
+        );
+    }
 });

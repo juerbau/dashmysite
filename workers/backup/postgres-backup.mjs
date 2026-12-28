@@ -7,7 +7,8 @@ import {
     rename,
     rm,
     readdir,
-    unlink
+    unlink,
+    readFile
 } from "node:fs/promises";
 
 const execFileAsync = promisify(execFile);
@@ -24,6 +25,8 @@ const TIME_ZONE = "Europe/Berlin";
 const PG_DUMP = "/usr/bin/pg_dump";
 const COMMAND_TIMEOUT = 10 * 60 * 1000;
 const PG_RESTORE = "/usr/bin/pg_restore";
+
+const PG_DUMPALL = "/usr/bin/pg_dumpall";
 
 
 class BackupError extends Error {
@@ -121,16 +124,61 @@ async function verifyDump(
 }
 
 
-async function backupDatabase(
-    database,
-    {
-        date = new Date(),
-        backupRoot = BACKUP_ROOT,
-        execFileFn = execFileAsync
-    } = {}
+async function createGlobalsDump(
+    filename,
+    execFileFn = execFileAsync
 ) {
-    const filename = getBackupFilename(database, date);
-    const directory = join(backupRoot, database);
+    try {
+        await execFileFn(PG_DUMPALL, [
+            "--host=/var/run/postgresql",
+            "--port=5432",
+            "--username=pulse_backup",
+            "--database=pulse",
+            "--no-password",
+            "--globals-only",
+            "--no-role-passwords",
+            `--file=${filename}`
+        ], {
+            timeout: COMMAND_TIMEOUT
+        });
+    } catch {
+        throw new BackupError(
+            "Globale PostgreSQL-Objekte: pg_dumpall fehlgeschlagen."
+        );
+    }
+}
+
+
+async function verifyGlobalsDump(filename) {
+    try {
+        const content = await readFile(filename, "utf8");
+
+        if (!content.trimEnd().endsWith(
+            "-- PostgreSQL database cluster dump complete\n--"
+        )) {
+            throw new BackupError(
+                "Globale PostgreSQL-Objekte: Abschlussmarkierung fehlt."
+            );
+        }
+    } catch (error) {
+        if (error instanceof BackupError) {
+            throw error;
+        }
+
+        throw new BackupError(
+            "Globale PostgreSQL-Objekte: Sicherung konnte nicht gelesen werden."
+        );
+    }
+}
+
+
+async function publishBackup({
+                                 label,
+                                 directory,
+                                 filename,
+                                 createFn,
+                                 verifyFn
+                             }) {
     const destination = join(directory, filename);
 
     let temporaryDirectory;
@@ -145,10 +193,10 @@ async function backupDatabase(
             filename
         );
 
-        await createDump(database, temporaryFile, execFileFn);
+        await createFn(temporaryFile);
         await chmod(temporaryFile, 0o600);
 
-        await verifyDump(database, temporaryFile, execFileFn);
+        await verifyFn(temporaryFile);
 
         await rename(temporaryFile, destination);
 
@@ -159,7 +207,7 @@ async function backupDatabase(
         }
 
         throw new BackupError(
-            `${database}: Sicherungsdatei konnte nicht erstellt werden.`
+            `${label}: Sicherungsdatei konnte nicht erstellt werden.`
         );
     } finally {
         if (temporaryDirectory) {
@@ -169,33 +217,55 @@ async function backupDatabase(
                     force: true
                 });
             } catch {
-                log("WARN", `${database}: Temporäres Verzeichnis konnte nicht entfernt werden.`);
+                log("WARN", `${label}: Temporäres Verzeichnis konnte nicht entfernt werden.`);
             }
         }
     }
 }
 
-
-async function pruneBackups(
+async function backupDatabase(
     database,
     {
+        date = new Date(),
         backupRoot = BACKUP_ROOT,
-        retentionCount = RETENTION_COUNT
+        execFileFn = execFileAsync
     } = {}
 ) {
-    if (!databases.includes(database)) {
-        throw new BackupError("Unzulässiger Datenbankname.");
-    }
+    return publishBackup({
+        label: database,
+        filename: getBackupFilename(database, date),
+        directory: join(backupRoot, database),
+        createFn: file => createDump(database, file, execFileFn),
+        verifyFn: file => verifyDump(database, file, execFileFn)
+    });
+}
 
+async function backupGlobals(
+    {
+        date = new Date(),
+        backupRoot = BACKUP_ROOT,
+        execFileFn = execFileAsync
+    } = {}
+) {
+    return publishBackup({
+        label: "Globale PostgreSQL-Objekte",
+        directory: join(backupRoot, "globals"),
+        filename: `postgres-globals-${getBackupDate(date)}.sql`,
+        createFn: file => createGlobalsDump(file, execFileFn),
+        verifyFn: verifyGlobalsDump
+    });
+}
+
+
+async function pruneMatchingBackups({
+                                        label,
+                                        directory,
+                                        pattern,
+                                        retentionCount
+                                    }) {
     if (!Number.isSafeInteger(retentionCount) || retentionCount < 1) {
         throw new BackupError("Ungültige Aufbewahrungsanzahl.");
     }
-
-    const directory = join(backupRoot, database);
-
-    const pattern = new RegExp(
-        `^${database}-\\d{4}-\\d{2}-\\d{2}\\.dump$`
-    );
 
     try {
         const entries = await readdir(directory, {
@@ -219,9 +289,44 @@ async function pruneBackups(
         return expiredBackups.length;
     } catch {
         throw new BackupError(
-            `${database}: Backup-Bereinigung fehlgeschlagen.`
+            `${label}: Backup-Bereinigung fehlgeschlagen.`
         );
     }
+}
+
+async function pruneBackups(
+    database,
+    {
+        backupRoot = BACKUP_ROOT,
+        retentionCount = RETENTION_COUNT
+    } = {}
+) {
+    if (!databases.includes(database)) {
+        throw new BackupError("Unzulässiger Datenbankname.");
+    }
+
+    return pruneMatchingBackups({
+        label: database,
+        directory: join(backupRoot, database),
+        pattern: new RegExp(
+            `^${database}-\\d{4}-\\d{2}-\\d{2}\\.dump$`
+        ),
+        retentionCount
+    });
+}
+
+async function pruneGlobalsBackups(
+    {
+        backupRoot = BACKUP_ROOT,
+        retentionCount = RETENTION_COUNT
+    } = {}
+) {
+    return pruneMatchingBackups({
+        label: "Globale PostgreSQL-Objekte",
+        directory: join(backupRoot, "globals"),
+        pattern: /^postgres-globals-\d{4}-\d{2}-\d{2}\.sql$/,
+        retentionCount
+    });
 }
 
 
@@ -291,6 +396,69 @@ async function runWorker(
 }
 
 
+async function runBackupJob(
+    databaseNames = databases,
+    {
+        date = new Date(),
+        backupRoot = BACKUP_ROOT,
+        retentionCount = RETENTION_COUNT,
+        execFileFn = execFileAsync
+    } = {}
+) {
+    const startTime = performance.now();
+
+    const databaseResult = await runWorker(databaseNames, {
+        date,
+        backupRoot,
+        retentionCount,
+        execFileFn
+    });
+
+    let successCount = databaseResult.successCount;
+    let failureCount = databaseResult.failureCount;
+
+    try {
+        const destination = await backupGlobals({
+            date,
+            backupRoot,
+            execFileFn
+        });
+
+        log("INFO", `Globale PostgreSQL-Objekte: Sicherung erstellt: ${destination}`);
+
+        const removed = await pruneGlobalsBackups({
+            backupRoot,
+            retentionCount
+        });
+
+        successCount++;
+
+        log("INFO", `Globale PostgreSQL-Objekte: Backup erfolgreich, ${removed} alte Sicherungen entfernt.`);
+    } catch (error) {
+        failureCount++;
+
+        const message = error instanceof BackupError
+            ? error.message
+            : "Globale PostgreSQL-Objekte: Unerwarteter Fehler.";
+
+        log("ERROR", message);
+    }
+
+    const duration = Math.round(performance.now() - startTime);
+
+    log(
+        failureCount > 0 ? "ERROR" : "INFO",
+        `PostgreSQL-Backup-Auftrag beendet: ${successCount}/${databaseNames.length + 1} erfolgreich, ${failureCount} fehlgeschlagen (${duration} ms).`
+    );
+
+    return {
+        successCount,
+        failureCount,
+        duration
+    };
+}
+
+
 export {
     BackupError,
     getBackupDate,
@@ -299,14 +467,19 @@ export {
     verifyDump,
     backupDatabase,
     pruneBackups,
-    runWorker
+    runWorker,
+    createGlobalsDump,
+    verifyGlobalsDump,
+    backupGlobals,
+    pruneGlobalsBackups,
+    runBackupJob
 };
 
 
 if (import.meta.main) {
     process.umask(0o077);
 
-    const result = await runWorker();
+    const result = await runBackupJob();
 
     process.exitCode = result.failureCount > 0 ? 1 : 0;
 }
