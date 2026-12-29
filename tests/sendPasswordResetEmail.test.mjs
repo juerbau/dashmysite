@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-
 import { sendPasswordResetEmail } from "../lib/email/sendPasswordResetEmail.mjs";
+import { toPlainText } from "react-email";
 
 const request = {
     to: "test@example.com",
@@ -47,6 +47,12 @@ test("sendPasswordResetEmail übergibt die korrekten E-Mail-Daten", async () => 
     assert.ok(capturedEmail.text.includes("60 Minuten"));
 
     assert.doesNotMatch(capturedEmail.html, /<img\b/i);
+
+    const generatedText = toPlainText(capturedEmail.html);
+
+    assert.ok(generatedText.includes(request.to));
+    assert.ok(generatedText.includes(request.url));
+    assert.ok(generatedText.includes("60 Minuten"));
 });
 
 
