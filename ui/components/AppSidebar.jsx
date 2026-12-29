@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { BarChart3, Globe, Settings, Users } from "lucide-react";
 import LogoutButton from "@/ui/components/LogoutButton";
+import DashMySiteLogo from "@/ui/components/DashMySiteLogo";
 
 import {
     Sidebar,
@@ -58,13 +59,14 @@ export default function AppSidebar({ role }) {
 
             <SidebarHeader className="border-b border-sidebar-border p-4">
                 <div className="flex h-8 items-center overflow-hidden">
-                    <span className="text-lg font-bold tracking-tight group-data-[collapsible=icon]:hidden">
-                        dashmy<span className="text-violet-400">site.</span>
-                    </span>
+                    <DashMySiteLogo
+                        className="text-lg group-data-[collapsible=icon]:hidden"
+                    />
 
-                    <span className="hidden text-xl font-bold tracking-tight group-data-[collapsible=icon]:block">
-                        d<span className="text-violet-400">.</span>
-                    </span>
+                    <DashMySiteLogo
+                        compact
+                        className="hidden text-xl group-data-[collapsible=icon]:block"
+                    />
                 </div>
             </SidebarHeader>
 

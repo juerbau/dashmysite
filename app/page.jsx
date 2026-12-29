@@ -8,6 +8,7 @@ import {
 
 import DashMySiteLogo from "@/ui/components/DashMySiteLogo";
 import {Button} from "@/ui/components/shadcn/button";
+import DashMySiteClaim from "@/ui/components/DashMySiteClaim";
 
 
 const features = [
@@ -57,10 +58,7 @@ export default function Home() {
           <section className="w-full max-w-4xl space-y-8 text-center">
 
             <h1 className="text-4xl font-bold leading-tight tracking-tight sm:text-6xl lg:text-7xl">
-              Know your site.
-              <span className="block text-violet-400">
-                            Not your visitors.
-                        </span>
+              <DashMySiteClaim stacked />
             </h1>
 
             <p className="mx-auto max-w-xl text-lg leading-relaxed text-zinc-400">

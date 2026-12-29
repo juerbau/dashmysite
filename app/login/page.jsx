@@ -8,6 +8,8 @@ import {Button} from "@/ui/components/shadcn/button";
 import {Card, CardContent, CardDescription, CardHeader, CardTitle} from "@/ui/components/shadcn/card";
 import {Input} from "@/ui/components/shadcn/input";
 import {Label} from "@/ui/components/shadcn/label";
+import DashMySiteLogo from "@/ui/components/DashMySiteLogo";
+import DashMySiteClaim from "@/ui/components/DashMySiteClaim";
 
 export default function LoginPage() {
     const router = useRouter();
@@ -46,11 +48,11 @@ export default function LoginPage() {
         <main className="flex min-h-screen items-center justify-center bg-zinc-950 px-4 text-zinc-50">
             <div className="w-full max-w-sm space-y-8">
                 <div className="space-y-3 text-center">
-                    <h1 className="text-4xl font-bold tracking-tight">
-                        dashmy<span className="text-violet-400">site.</span>
+                    <h1>
+                        <DashMySiteLogo />
                     </h1>
-                    <p className="text-sm text-zinc-400">
-                        Privacy-first Web Analytics
+                    <p className="text-sm font-medium">
+                        <DashMySiteClaim />
                     </p>
                 </div>
 
@@ -115,10 +117,6 @@ export default function LoginPage() {
                         </form>
                     </CardContent>
                 </Card>
-
-                <p className="text-center text-xs text-zinc-500">
-                    Know your site. Not your visitors.
-                </p>
             </div>
         </main>
     );
