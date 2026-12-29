@@ -253,3 +253,99 @@ test("sendEmail lehnt Antworten ohne gültige E-Mail-ID ab", async () => {
         );
     }
 });
+
+test("sendEmail übergibt HTML- und Klartextversion an Resend", async () => {
+    const html = "<p>Dies ist eine Testmail.</p>";
+
+    let capturedBody;
+
+    const mockFetch = async (url, options) => {
+        capturedBody = JSON.parse(options.body);
+
+        return Response.json({
+            id: "test-email-id"
+        });
+    };
+
+    await sendEmail(
+        {...request, html},
+        {
+            ...config,
+            fetchFn: mockFetch
+        }
+    );
+
+    assert.deepEqual(capturedBody, {
+        from: config.from,
+        to: [request.to],
+        subject: request.subject,
+        text: request.text,
+        html
+    });
+});
+
+
+test("sendEmail lehnt ungültige HTML-Inhalte vor dem HTTP-Aufruf ab", async () => {
+    let called = false;
+
+    const mockFetch = async () => {
+        called = true;
+    };
+
+    for (const html of [null, "", "   ", 123, {}, false]) {
+        await assert.rejects(
+            sendEmail(
+                {...request, html},
+                {
+                    ...config,
+                    fetchFn: mockFetch
+                }
+            ),
+            EmailError
+        );
+    }
+
+    assert.equal(called, false);
+});
+
+
+test("Verlangt auch bei HTML-E-Mails eine Klartextversion", () => {
+    for (const text of [undefined, "", "   "]) {
+        assert.throws(() => {
+            validateEmailRequest(
+                {
+                    ...request,
+                    text,
+                    html: "<p>Testmail</p>"
+                },
+                config
+            );
+        }, EmailError);
+    }
+});
+
+
+test("sendEmail verhindert auch HTML-Versand an unerlaubte Empfänger", async () => {
+    let called = false;
+
+    const mockFetch = async () => {
+        called = true;
+    };
+
+    await assert.rejects(
+        sendEmail(
+            {
+                ...request,
+                to: "user@example.test",
+                html: "<p>Testmail</p>"
+            },
+            {
+                ...config,
+                fetchFn: mockFetch
+            }
+        ),
+        EmailError
+    );
+
+    assert.equal(called, false);
+});

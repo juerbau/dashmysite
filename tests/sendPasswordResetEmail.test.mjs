@@ -30,6 +30,23 @@ test("sendPasswordResetEmail übergibt die korrekten E-Mail-Daten", async () => 
             `Deine Anmelde-E-Mail-Adresse: ${request.to}`
         )
     );
+    assert.equal(typeof capturedEmail.html, "string");
+
+    assert.match(capturedEmail.html, /<!DOCTYPE html/i);
+
+    assert.ok(
+        capturedEmail.html.includes(`href="${request.url}"`)
+    );
+
+    assert.ok(capturedEmail.html.includes(request.to));
+    assert.ok(capturedEmail.html.includes("Passwort festlegen"));
+    assert.ok(capturedEmail.html.includes("Know your site."));
+    assert.ok(capturedEmail.html.includes("Not your visitors."));
+
+    assert.ok(capturedEmail.html.includes("60 Minuten"));
+    assert.ok(capturedEmail.text.includes("60 Minuten"));
+
+    assert.doesNotMatch(capturedEmail.html, /<img\b/i);
 });
 
 
@@ -58,4 +75,36 @@ test("sendPasswordResetEmail reicht Versandfehler weiter", async () => {
         () => sendPasswordResetEmail(request, mockSendEmail),
         (error) => error === expectedError
     );
+});
+
+test("sendPasswordResetEmail kodiert HTML-Sonderzeichen korrekt", async () => {
+    const to = "test&mail@example.com";
+
+    const url =
+        "https://example.com/reset-password?token=test-token&source=test";
+
+    let capturedEmail;
+
+    const mockSendEmail = async (email) => {
+        capturedEmail = email;
+        return { id: "test-email-id" };
+    };
+
+    await sendPasswordResetEmail(
+        { to, url },
+        mockSendEmail
+    );
+
+    assert.ok(
+        capturedEmail.html.includes("test&amp;mail@example.com")
+    );
+
+    assert.ok(
+        capturedEmail.html.includes(
+            'href="https://example.com/reset-password?token=test-token&amp;source=test"'
+        )
+    );
+
+    assert.ok(capturedEmail.text.includes(to));
+    assert.ok(capturedEmail.text.includes(url));
 });
