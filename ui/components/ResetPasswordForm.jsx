@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-
+import Link from "next/link";
 import { authClient } from "@/lib/auth/auth-client";
 import { Button } from "@/ui/components/shadcn/button";
 import { Input } from "@/ui/components/shadcn/input";
@@ -89,7 +89,11 @@ export default function ResetPasswordForm({ token }) {
                         Zur Anmeldung
                     </Button>
                 ) : (
-                    <form onSubmit={handleSubmit} className="space-y-5">
+                    <form
+                        onSubmit={handleSubmit}
+                        onChange={() => setError("")}
+                        className="space-y-5"
+                    >
                         <div className="space-y-2">
                             <Label htmlFor="password">
                                 Neues Passwort
@@ -140,6 +144,15 @@ export default function ResetPasswordForm({ token }) {
                                 ? "Wird gespeichert..."
                                 : "Passwort speichern"}
                         </Button>
+
+                        <p className="text-center text-sm text-zinc-400">
+                            <Link
+                                href="/forgot-password"
+                                className="text-violet-300 hover:underline"
+                            >
+                                Neuen Passwort-Link anfordern
+                            </Link>
+                        </p>
                     </form>
                 )}
             </CardContent>

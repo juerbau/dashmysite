@@ -25,6 +25,10 @@ Nur noch nicht angewendete Migrationen ausführen.
 - 001_create_site_users.sql
   Benutzer- und Webseitenzuordnung.
 
+- 002_restrict_user_deletion.sql
+  Verhindert das Löschen von Benutzerkonten mit bestehenden
+  Website-Zuordnungen.
+
 ## Historische Schema-Upgrades
 
 Das Verzeichnis `upgrades/` enthält einmalige Upgrade-Skripte für ältere Datenbankstrukturen, deren Änderungen bereits in `schema.sql` enthalten sind.

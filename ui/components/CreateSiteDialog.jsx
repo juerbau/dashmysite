@@ -30,6 +30,26 @@ function CreateSiteDialogContent({ onReset }) {
     const [domain, setDomain] = useState("");
     const [open, setOpen] = useState(false);
 
+    const [submittedValues, setSubmittedValues] = useState(null);
+
+    const nameError =
+        !isPending && name === submittedValues?.name
+            ? state?.errors?.name?.[0]
+            : null;
+
+    const domainError =
+        !isPending && domain === submittedValues?.domain
+            ? state?.errors?.domain?.[0]
+            : null;
+
+    const showFormError =
+        !isPending &&
+        state?.success === false &&
+        !state.errors &&
+        name === submittedValues?.name &&
+        domain === submittedValues?.domain;
+
+
     function handleOpenChange(nextOpen) {
         if (isPending) return;
 
@@ -91,7 +111,11 @@ function CreateSiteDialogContent({ onReset }) {
                         </DialogFooter>
                     </div>
                 ) : (
-                    <form action={formAction} className="space-y-4">
+                    <form
+                        action={formAction}
+                        onSubmit={() => setSubmittedValues({ name, domain })}
+                        className="space-y-4"
+                    >
                         <div className="space-y-2">
                             <Label htmlFor="site-name">
                                 Name der Website
@@ -104,10 +128,11 @@ function CreateSiteDialogContent({ onReset }) {
                                 value={name}
                                 onChange={(event) => setName(event.target.value)}
                                 required
+                                disabled={isPending}
                             />
-                            {state?.errors?.name?.[0] && (
-                                <p className="text-sm text-destructive">
-                                    {state.errors.name[0]}
+                            {nameError && (
+                                <p className="text-sm text-destructive" role="alert">
+                                    {nameError}
                                 </p>
                             )}
                         </div>
@@ -124,18 +149,19 @@ function CreateSiteDialogContent({ onReset }) {
                                 value={domain}
                                 onChange={(event) => setDomain(event.target.value)}
                                 required
+                                disabled={isPending}
                             />
                             <p className="text-sm text-muted-foreground">
                                 Domain ohne Protokoll und Pfad eingeben.
                             </p>
-                            {state?.errors?.domain?.[0] && (
-                                <p className="text-sm text-destructive">
-                                    {state.errors.domain[0]}
+                            {domainError && (
+                                <p className="text-sm text-destructive" role="alert">
+                                    {domainError}
                                 </p>
                             )}
                         </div>
 
-                        {state?.success === false && !state.errors && (
+                        {showFormError && (
                             <p className="text-sm text-destructive" role="alert">
                                 {state.message}
                             </p>

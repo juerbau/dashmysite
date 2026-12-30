@@ -3,6 +3,7 @@ import {notFound} from "next/navigation";
 import isValidSiteId from "@/lib/validation/isValidSiteId";
 import {findById} from "@/lib/database/repositories/sites";
 import {findUsersBySiteId} from "@/lib/database/repositories/siteUsers";
+import { findAssignableUsers } from "@/lib/database/repositories/users";
 import {
     Card,
     CardHeader,
@@ -13,6 +14,7 @@ import {
 import AddSiteUserDialog from "@/ui/components/AddSiteUserDialog";
 import CredentialField from "@/ui/components/CredentialField";
 import RemoveSiteUserDialog from "@/ui/components/RemoveSiteUserDialog";
+
 
 
 
@@ -39,11 +41,10 @@ export default async function ManageSitePage({params}) {
         notFound();
     }
 
-    if (!site) {
-        notFound();
-    }
-
-    const users = await findUsersBySiteId(siteId);
+    const [users, availableUsers] = await Promise.all([
+        findUsersBySiteId(siteId),
+        findAssignableUsers(siteId),
+    ]);
 
     return (
         <main className="space-y-6">
@@ -109,6 +110,7 @@ export default async function ManageSitePage({params}) {
                         <AddSiteUserDialog
                             siteId={siteId}
                             siteName={site.name}
+                            availableUsers={availableUsers}
                         />
                     </CardAction>
                 </CardHeader>

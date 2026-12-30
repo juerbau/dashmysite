@@ -53,6 +53,18 @@ test("sendPasswordResetEmail übergibt die korrekten E-Mail-Daten", async () => 
     assert.ok(generatedText.includes(request.to));
     assert.ok(generatedText.includes(request.url));
     assert.ok(generatedText.includes("60 Minuten"));
+
+    assert.ok(
+        capturedEmail.html.includes(
+            'href="https://example.com/forgot-password"'
+        )
+    );
+
+    assert.ok(
+        capturedEmail.text.includes(
+            "https://example.com/forgot-password"
+        )
+    );
 });
 
 

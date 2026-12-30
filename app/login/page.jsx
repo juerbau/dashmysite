@@ -67,7 +67,11 @@ export default function LoginPage() {
                     </CardHeader>
 
                     <CardContent>
-                        <form onSubmit={handleSubmit} className="space-y-5">
+                        <form
+                            onSubmit={handleSubmit}
+                            onChange={() => setError("")}
+                            className="space-y-5"
+                        >
                             <div className="space-y-2">
                                 <Label htmlFor="email">E-Mail-Adresse</Label>
                                 <Input
@@ -78,6 +82,7 @@ export default function LoginPage() {
                                     required
                                     value={email}
                                     onChange={(event) => setEmail(event.target.value)}
+                                    disabled={isLoading}
                                 />
                             </div>
 
@@ -90,6 +95,7 @@ export default function LoginPage() {
                                     required
                                     value={password}
                                     onChange={(event) => setPassword(event.target.value)}
+                                    disabled={isLoading}
                                 />
                             </div>
                             <div className="flex justify-end">

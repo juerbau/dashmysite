@@ -87,7 +87,11 @@ export default function ForgotPasswordPage() {
                                 Spam-Ordner.
                             </p>
                         ) : (
-                            <form onSubmit={handleSubmit} className="space-y-5">
+                            <form
+                                onSubmit={handleSubmit}
+                                onChange={() => setError("")}
+                                className="space-y-5"
+                            >
                                 <div className="space-y-2">
                                     <Label htmlFor="email">
                                         E-Mail-Adresse
