@@ -63,16 +63,19 @@ export default async function DashboardPage() {
             <div className="flex flex-wrap gap-4">
                 {sites.map((site) => (
                     <Card key={site.id} className="flex flex-col w-full sm:w-70">
-                        <CardHeader className="space-y-2">
-                            <CardTitle className="mx-auto">
-                                <div className="flex items-center gap-2 text-xl">
-                                    <div><Globe/></div>
-                                    <p>{site.name}</p>
-                                </div>
+                        <CardHeader className="flex flex-1 flex-col items-center gap-2">
+                            <CardTitle className="flex w-full flex-col items-center gap-3">
+                                <Globe className="size-8" />
+
+                                <p className="text-center text-xl break-words">
+                                    {site.name}
+                                </p>
                             </CardTitle>
-                            <CardDescription className="mx-auto">
+
+                            <CardDescription className="mt-auto mx-auto">
                                 <div className="flex items-center gap-2 text-muted-foreground">
                                     <p>{site.is_active ? "Tracking aktiv" : "Tracking inaktiv"}</p>
+
                                     <div className={`h-2 w-2 rounded-full ${
                                         site.is_active ? "bg-green-400" : "bg-red-400"
                                     }`}/>

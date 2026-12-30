@@ -94,9 +94,14 @@ export async function POST(request) {
             }
         );
     } catch (error) {
+        if (error instanceof InactiveSiteError) {
+            return new NextResponse(null, {
+                status: 204
+            });
+        }
+
         if (
             error instanceof UnknownSiteError ||
-            error instanceof InactiveSiteError ||
             error instanceof InvalidApiSecretError
         ) {
             return NextResponse.json(

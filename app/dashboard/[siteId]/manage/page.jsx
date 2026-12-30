@@ -14,8 +14,8 @@ import {
 import AddSiteUserDialog from "@/ui/components/AddSiteUserDialog";
 import CredentialField from "@/ui/components/CredentialField";
 import RemoveSiteUserDialog from "@/ui/components/RemoveSiteUserDialog";
-
-
+import EditSiteNameDialog from "@/ui/components/EditSiteNameDialog";
+import SetSiteActiveDialog from "@/ui/components/SetSiteActiveDialog";
 
 
 export default async function ManageSitePage({params}) {
@@ -63,8 +63,17 @@ export default async function ManageSitePage({params}) {
                             <dt className="text-sm text-muted-foreground">
                                 Name
                             </dt>
-                            <dd className="font-medium">
-                                {site.name}
+
+                            <dd className="flex flex-wrap items-center gap-2 font-medium">
+                                <span className="min-w-0 wrap-break-word">
+                                    {site.name}
+                                </span>
+
+                                <EditSiteNameDialog
+                                    siteId={site.id}
+                                    siteName={site.name}
+                                    siteDomain={site.domain}
+                                />
                             </dd>
                         </div>
 
@@ -77,20 +86,27 @@ export default async function ManageSitePage({params}) {
                             </dd>
                         </div>
 
-                        <div className="space-y-1">
+                        <div className="space-y-1 sm:col-span-2">
                             <dt className="text-sm text-muted-foreground">
                                 Status
                             </dt>
-                            <dd>
-                            <span
-                                className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
-                                    site.is_active
-                                        ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                                        : "bg-muted text-muted-foreground"
-                                }`}
-                            >
-                                {site.is_active ? "Aktiv" : "Inaktiv"}
-                            </span>
+
+                            <dd className="flex flex-wrap items-center gap-3">
+                                <span
+                                    className={`inline-flex rounded-full px-2.5 py-1 text-xs font-medium ${
+                                        site.is_active
+                                            ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                                            : "bg-red-500/10 text-red-700 dark:text-red-400"
+                                    }`}
+                                >
+                                    {site.is_active ? "Aktiv" : "Inaktiv"}
+                                </span>
+
+                                <SetSiteActiveDialog
+                                    siteId={site.id}
+                                    siteName={site.name}
+                                    isActive={site.is_active}
+                                />
                             </dd>
                         </div>
                     </dl>

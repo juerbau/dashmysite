@@ -21,6 +21,7 @@ import LanguageStats from "@/ui/components/analytics/LanguageStats";
 import { canAccessSite } from "@/lib/auth/siteAccess";
 import { notFound } from "next/navigation";
 import isValidSiteId from "@/lib/validation/isValidSiteId";
+import EditSiteNameDialog from "@/ui/components/EditSiteNameDialog";
 
 
 export default async function DashboardPage({ params, searchParams }) {
@@ -78,13 +79,27 @@ export default async function DashboardPage({ params, searchParams }) {
 
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                    <h1 className="text-3xl font-semibold tracking-tight">
-                        {site.site_name}
-                    </h1>
+                    <div className="flex flex-wrap items-center gap-3">
+                        <h1 className="min-w-0 break-words text-3xl font-semibold tracking-tight">
+                            {site.site_name}
+                        </h1>
+
+                        <EditSiteNameDialog
+                            siteId={siteId}
+                            siteName={site.site_name}
+                            siteDomain={site.domain}
+                        />
+                    </div>
 
                     <p className="mt-2 text-lg text-muted-foreground">
                         Deine Website-Statistiken - {periodLabels[period]}
                     </p>
+                    {!site.is_active && (
+                        <p className="mt-2 text-sm text-muted-foreground">
+                            Tracking inaktiv – es werden keine neuen
+                            Besucherstatistiken erfasst.
+                        </p>
+                    )}
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1 rounded-lg border p-1">
