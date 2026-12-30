@@ -11,6 +11,8 @@ import {
     SidebarTrigger,
 } from "@/ui/components/shadcn/sidebar";
 import { TooltipProvider } from "@/ui/components/shadcn/tooltip";
+import { UserRound } from "lucide-react";
+
 
 export default async function DashboardLayout({ children }) {
     const session = await auth.api.getSession({
@@ -35,8 +37,19 @@ export default async function DashboardLayout({ children }) {
                         <SidebarTrigger />
 
                         <span className="text-sm font-medium text-muted-foreground">
-            DashMySite
-          </span>
+                            DashMySite
+                        </span>
+
+                        <div className="ml-auto flex min-w-0 items-center gap-2">
+                            <UserRound className="size-4 shrink-0" />
+
+                            <span
+                                className="truncate text-sm font-medium"
+                                title={session.user.name}
+                            >
+                                {session.user.name}
+                            </span>
+                        </div>
                     </header>
 
                     <div className="flex flex-1 flex-col p-6">

@@ -29,6 +29,10 @@ Nur noch nicht angewendete Migrationen ausführen.
   Verhindert das Löschen von Benutzerkonten mit bestehenden
   Website-Zuordnungen.
 
+- 003_create_user_dashboard_settings.sql
+  Benutzerbezogene Dashboard-Einstellungen für den
+  bevorzugten Statistikzeitraum und ausgeblendete Statistiken.
+
 ## Historische Schema-Upgrades
 
 Das Verzeichnis `upgrades/` enthält einmalige Upgrade-Skripte für ältere Datenbankstrukturen, deren Änderungen bereits in `schema.sql` enthalten sind.

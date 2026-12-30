@@ -18,24 +18,40 @@ import {getOperatingSystemStats} from "@/lib/analytics/getOperatingSystemStats";
 import OperatingSystemStats from "@/ui/components/analytics/OperatingSystemStats";
 import {getLanguageStats} from "@/lib/analytics/getLanguageStats";
 import LanguageStats from "@/ui/components/analytics/LanguageStats";
-import { canAccessSite } from "@/lib/auth/siteAccess";
 import { notFound } from "next/navigation";
 import isValidSiteId from "@/lib/validation/isValidSiteId";
 import EditSiteNameDialog from "@/ui/components/EditSiteNameDialog";
+import { DASHBOARD_PERIOD_OPTIONS } from "@/lib/analytics/dashboardSettings";
+import { getSiteAccessUserId } from "@/lib/auth/siteAccess";
+import { getDashboardSettings } from "@/lib/database/repositories/dashboardSettings";
+
 
 
 export default async function DashboardPage({ params, searchParams }) {
     const { siteId: requestedSiteId } = await params;
     const { period: requestedPeriod } = await searchParams;
-    const period = normalizePeriod(requestedPeriod);
 
     if (!isValidSiteId(requestedSiteId)) {
         notFound();
     }
 
-    if (!(await canAccessSite(requestedSiteId))) {
+    const userId = await getSiteAccessUserId(requestedSiteId);
+
+    if (!userId) {
         notFound();
     }
+
+    const settings = await getDashboardSettings(userId);
+
+    const period = normalizePeriod(
+        requestedPeriod,
+        settings.defaultPeriod
+    );
+
+    const hiddenCharts = new Set(settings.hiddenCharts);
+
+    const isChartVisible = (chartId) =>
+        !hiddenCharts.has(chartId);
 
     const site = await getSiteStats(requestedSiteId, period);
 
@@ -45,33 +61,48 @@ export default async function DashboardPage({ params, searchParams }) {
 
     const siteId = site.site_id;
 
-    const topPages = await getTopPages(siteId, period);
+    const topPages = isChartVisible("top_pages")
+        ? await getTopPages(siteId, period)
+        : null;
 
-    const referrerStats = await getReferrerStats(siteId, period);
+    const referrerStats = isChartVisible("referrers")
+        ? await getReferrerStats(siteId, period)
+        : null;
 
-    const deviceStats = await getDeviceStats(siteId, period);
+    const deviceStats = isChartVisible("devices")
+        ? await getDeviceStats(siteId, period)
+        : null;
 
-    const browserStats = await getBrowserStats(siteId, period);
+    const browserStats = isChartVisible("browsers")
+        ? await getBrowserStats(siteId, period)
+        : null;
 
-    const countryStats = await getCountryStats(siteId, period);
+    const countryStats = isChartVisible("countries")
+        ? await getCountryStats(siteId, period)
+        : null;
 
-    const operatingSystemStats = await getOperatingSystemStats(siteId, period);
+    const operatingSystemStats = isChartVisible("operating_systems")
+        ? await getOperatingSystemStats(siteId, period)
+        : null;
 
-    const languageStats = await getLanguageStats(siteId, period);
+    const languageStats = isChartVisible("languages")
+        ? await getLanguageStats(siteId, period)
+        : null;
 
-    const periodOptions = [
-        {value: "today", label: "Heute"},
-        {value: "7d", label: "7 Tage"},
-        {value: "30d", label: "30 Tage"},
-        {value: "all", label: "Gesamt"},
-    ];
 
-    const periodLabels = {
-        today: "heute",
-        "7d": "der letzten 7 Tage",
-        "30d": "der letzten 30 Tage",
-        all: "seit Beginn der Aufzeichnung",
-    };
+    const hasVisibleDetails = [
+        topPages,
+        referrerStats,
+        deviceStats,
+        browserStats,
+        countryStats,
+        operatingSystemStats,
+        languageStats
+    ].some((stats) => stats !== null);
+
+    const periodLabel = DASHBOARD_PERIOD_OPTIONS
+        .find((option) => option.value === period)
+        .description;
 
 
     return (
@@ -92,7 +123,7 @@ export default async function DashboardPage({ params, searchParams }) {
                     </div>
 
                     <p className="mt-2 text-lg text-muted-foreground">
-                        Deine Website-Statistiken - {periodLabels[period]}
+                        Deine Website-Statistiken - {periodLabel}
                     </p>
                     {!site.is_active && (
                         <p className="mt-2 text-sm text-muted-foreground">
@@ -103,7 +134,7 @@ export default async function DashboardPage({ params, searchParams }) {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-1 rounded-lg border p-1">
-                    {periodOptions.map((option) => (
+                    {DASHBOARD_PERIOD_OPTIONS.map((option) => (
                         <Button
                             key={option.value}
                             variant={period === option.value ? "secondary" : "ghost"}
@@ -144,20 +175,46 @@ export default async function DashboardPage({ params, searchParams }) {
                     </CardContent>
                 </Card>
 
-                <PageViews
-                    period={period}
-                    siteId={siteId}
-                />
+                {isChartVisible("pageviews") && (
+                    <PageViews
+                        period={period}
+                        siteId={siteId}
+                    />
+                )}
             </div>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <TopPages topPages={topPages}/>
-                <ReferrerStats referrerStats={referrerStats}/>
-                <DeviceStats deviceStats={deviceStats}/>
-                <BrowserStats browserStats={browserStats}/>
-                <CountryStats countryStats={countryStats}/>
-                <OperatingSystemStats operatingSystemStats={operatingSystemStats}/>
-                <LanguageStats languageStats={languageStats}/>
-            </div>
+            {hasVisibleDetails && (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    {topPages !== null && (
+                        <TopPages topPages={topPages} />
+                    )}
+
+                    {referrerStats !== null && (
+                        <ReferrerStats referrerStats={referrerStats} />
+                    )}
+
+                    {deviceStats !== null && (
+                        <DeviceStats deviceStats={deviceStats} />
+                    )}
+
+                    {browserStats !== null && (
+                        <BrowserStats browserStats={browserStats} />
+                    )}
+
+                    {countryStats !== null && (
+                        <CountryStats countryStats={countryStats} />
+                    )}
+
+                    {operatingSystemStats !== null && (
+                        <OperatingSystemStats
+                            operatingSystemStats={operatingSystemStats}
+                        />
+                    )}
+
+                    {languageStats !== null && (
+                        <LanguageStats languageStats={languageStats} />
+                    )}
+                </div>
+            )}
         </main>
     );
 }
