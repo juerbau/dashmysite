@@ -4,6 +4,7 @@ import Link from "next/link";
 import { BarChart3, Globe, Settings, Users } from "lucide-react";
 import LogoutButton from "@/ui/components/LogoutButton";
 import DashMySiteLogo from "@/ui/components/DashMySiteLogo";
+import LegalLinks, { LEGAL_LINKS } from "@/ui/components/LegalLinks";
 
 import {
     Sidebar,
@@ -91,8 +92,31 @@ export default function AppSidebar({ role }) {
                 </SidebarGroup>
             </SidebarContent>
 
-            <SidebarFooter className="border-t border-sidebar-border p-4">
-                <LogoutButton/>
+            <SidebarFooter className="border-t border-sidebar-border p-4 group-data-[collapsible=icon]:p-2">
+                <LogoutButton />
+
+                <LegalLinks
+                    className="group-data-[collapsible=icon]:hidden"
+                />
+
+                <SidebarMenu className="hidden group-data-[collapsible=icon]:flex">
+                    {LEGAL_LINKS.map((item) => (
+                        <SidebarMenuItem key={item.href}>
+                            <SidebarMenuButton
+                                asChild
+                                tooltip={item.title}
+                            >
+                                <Link
+                                    href={item.href}
+                                    aria-label={item.title}
+                                >
+                                    <item.icon />
+                                    <span>{item.title}</span>
+                                </Link>
+                            </SidebarMenuButton>
+                        </SidebarMenuItem>
+                    ))}
+                </SidebarMenu>
             </SidebarFooter>
 
         </Sidebar>

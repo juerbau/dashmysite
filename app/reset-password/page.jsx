@@ -10,6 +10,8 @@ import Link from "next/link";
 import { Button } from "@/ui/components/shadcn/button";
 import DashMySiteLogo from "@/ui/components/DashMySiteLogo";
 import DashMySiteClaim from "@/ui/components/DashMySiteClaim";
+import LegalLinks from "@/ui/components/LegalLinks";
+
 
 export default async function ResetPasswordPage({ searchParams }) {
     const { token, error } = await searchParams;
@@ -55,6 +57,7 @@ export default async function ResetPasswordPage({ searchParams }) {
                         </CardContent>
                     </Card>
                 )}
+                <LegalLinks />
             </div>
         </main>
     );

@@ -10,6 +10,7 @@ import {Input} from "@/ui/components/shadcn/input";
 import {Label} from "@/ui/components/shadcn/label";
 import DashMySiteLogo from "@/ui/components/DashMySiteLogo";
 import DashMySiteClaim from "@/ui/components/DashMySiteClaim";
+import LegalLinks from "@/ui/components/LegalLinks";
 
 export default function LoginPage() {
     const router = useRouter();
@@ -123,6 +124,7 @@ export default function LoginPage() {
                         </form>
                     </CardContent>
                 </Card>
+                <LegalLinks />
             </div>
         </main>
     );
