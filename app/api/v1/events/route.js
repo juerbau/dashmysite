@@ -48,7 +48,21 @@ export async function POST(request) {
         const language = getLanguage(request);
         const country = getCountry(request);
 
-        const body = await request.json();
+        let body;
+
+        try {
+            body = await request.json();
+        } catch {
+            return NextResponse.json(
+                {
+                    success: false,
+                    error: "invalid_request",
+                },
+                {
+                    status: 400,
+                }
+            );
+        }
 
         const validationResult = dashMySiteEventSchema.safeParse(body);
 
