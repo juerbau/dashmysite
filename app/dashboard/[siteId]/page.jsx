@@ -24,6 +24,7 @@ import EditSiteNameDialog from "@/ui/components/EditSiteNameDialog";
 import { DASHBOARD_PERIOD_OPTIONS } from "@/lib/analytics/dashboardSettings";
 import { getSiteAccessUserId } from "@/lib/auth/siteAccess";
 import { getDashboardSettings } from "@/lib/database/repositories/dashboardSettings";
+import RefreshDashboardButton from "@/ui/components/analytics/RefreshDashboardButton";
 
 
 
@@ -133,20 +134,24 @@ export default async function DashboardPage({ params, searchParams }) {
                     )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-1 rounded-lg border p-1">
-                    {DASHBOARD_PERIOD_OPTIONS.map((option) => (
-                        <Button
-                            key={option.value}
-                            variant={period === option.value ? "secondary" : "ghost"}
-                            size="sm"
-                            className="cursor-pointer"
-                            asChild
-                        >
-                            <Link href={`/dashboard/${siteId}?period=${option.value}`}>
-                                {option.label}
-                            </Link>
-                        </Button>
-                    ))}
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1 rounded-lg border p-1">
+                        {DASHBOARD_PERIOD_OPTIONS.map((option) => (
+                            <Button
+                                key={option.value}
+                                variant={period === option.value ? "secondary" : "ghost"}
+                                size="sm"
+                                className="cursor-pointer"
+                                asChild
+                            >
+                                <Link href={`/dashboard/${siteId}?period=${option.value}`}>
+                                    {option.label}
+                                </Link>
+                            </Button>
+                        ))}
+                    </div>
+
+                    <RefreshDashboardButton />
                 </div>
             </div>
 
