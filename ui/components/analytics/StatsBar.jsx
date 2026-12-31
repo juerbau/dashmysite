@@ -1,7 +1,3 @@
-"use client";
-
-import {motion} from "motion/react";
-
 export default function StatsBar({label, value, percent}) {
 
     return (
@@ -10,12 +6,10 @@ export default function StatsBar({label, value, percent}) {
                 <p>{label}</p>
                 <p>{value}</p>
             </div>
-            <motion.div
-                initial={{width: "0%"}}
-                whileInView={{width: `${percent}%`}}
-                transition={{duration: 0.8}}
-                viewport={{once: true}}
-                className="bg-purple-500 h-3 rounded-sm"
+
+            <div
+                style={{width: `${percent}%`}}
+                className="mt-1 h-2.5 rounded-full bg-chart-1"
             />
         </div>
     );
