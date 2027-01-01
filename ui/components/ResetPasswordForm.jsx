@@ -42,9 +42,14 @@ export default function ResetPasswordForm({ token }) {
             });
 
             if (error) {
-                setError(
-                    "Das Passwort konnte nicht gespeichert werden. Bitte überprüfe deinen Passwort-Link."
-                );
+                if (error.code === "PASSWORD_REUSE") {
+                    setError("Das neue Passwort muss sich vom bisherigen unterscheiden.");
+                } else if (error.status === 429) {
+                    setError("Zu viele Anfragen. Bitte versuche es später erneut.");
+                } else {
+                    setError("Das Passwort konnte nicht gespeichert werden. Bitte überprüfe deinen Passwort-Link.");
+                }
+
                 return;
             }
 

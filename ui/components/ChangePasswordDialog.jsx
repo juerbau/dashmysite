@@ -79,7 +79,9 @@ export default function ChangePasswordDialog() {
                 });
 
             if (authError) {
-                if (authError.code === "INVALID_PASSWORD") {
+                if (authError.code === "PASSWORD_REUSE") {
+                    setError("Das neue Passwort muss sich vom bisherigen unterscheiden.");
+                } else if (authError.code === "INVALID_PASSWORD") {
                     setError("Das aktuelle Passwort ist falsch.");
                 } else if (authError.status === 429) {
                     setError("Zu viele Anfragen. Bitte versuche es später erneut.");
