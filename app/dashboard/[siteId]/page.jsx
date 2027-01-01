@@ -1,36 +1,23 @@
 import Link from "next/link";
+import {notFound} from "next/navigation";
 import {normalizePeriod} from "@/lib/analytics/periods";
 import {getSiteStats} from "@/lib/analytics/getSiteStats";
-import {getTopPages} from "@/lib/analytics/getTopPages";
+import isValidSiteId from "@/lib/validation/isValidSiteId";
+import {DASHBOARD_PERIOD_OPTIONS} from "@/lib/analytics/dashboardSettings";
+import {getSiteAccessUserId} from "@/lib/auth/siteAccess";
+import {getDashboardSettings} from "@/lib/database/repositories/dashboardSettings";
+import {getDashboardDetailCharts} from "@/lib/analytics/getDashboardDetailCharts";
 import {Card, CardContent} from "@/ui/components/shadcn/card";
 import {Button} from "@/ui/components/shadcn/button";
-import TopPages from "@/ui/components/analytics/TopPages";
-import PageViews from "@/ui/components/analytics/PageViews";
-import {getReferrerStats} from "@/lib/analytics/getReferrerStats";
-import ReferrerStats from "@/ui/components/analytics/ReferrerStats";
-import {getDeviceStats} from "@/lib/analytics/getDeviceStats";
-import DeviceStats from "@/ui/components/analytics/DeviceStats";
-import {getBrowserStats} from "@/lib/analytics/getBrowserStats";
-import BrowserStats from "@/ui/components/analytics/BrowserStats";
-import {getCountryStats} from "@/lib/analytics/getCountryStats";
-import CountryStats from "@/ui/components/analytics/CountryStats";
-import {getOperatingSystemStats} from "@/lib/analytics/getOperatingSystemStats";
-import OperatingSystemStats from "@/ui/components/analytics/OperatingSystemStats";
-import {getLanguageStats} from "@/lib/analytics/getLanguageStats";
-import LanguageStats from "@/ui/components/analytics/LanguageStats";
-import { notFound } from "next/navigation";
-import isValidSiteId from "@/lib/validation/isValidSiteId";
-import EditSiteNameDialog from "@/ui/components/EditSiteNameDialog";
-import { DASHBOARD_PERIOD_OPTIONS } from "@/lib/analytics/dashboardSettings";
-import { getSiteAccessUserId } from "@/lib/auth/siteAccess";
-import { getDashboardSettings } from "@/lib/database/repositories/dashboardSettings";
 import RefreshDashboardButton from "@/ui/components/analytics/RefreshDashboardButton";
+import EditSiteNameDialog from "@/ui/components/EditSiteNameDialog";
+import PageViews from "@/ui/components/analytics/PageViews";
+import StatsBarList from "@/ui/components/analytics/StatsBarList";
 
 
-
-export default async function DashboardPage({ params, searchParams }) {
-    const { siteId: requestedSiteId } = await params;
-    const { period: requestedPeriod } = await searchParams;
+export default async function DashboardPage({params, searchParams}) {
+    const {siteId: requestedSiteId} = await params;
+    const {period: requestedPeriod} = await searchParams;
 
     if (!isValidSiteId(requestedSiteId)) {
         notFound();
@@ -62,44 +49,12 @@ export default async function DashboardPage({ params, searchParams }) {
 
     const siteId = site.site_id;
 
-    const topPages = isChartVisible("top_pages")
-        ? await getTopPages(siteId, period)
-        : null;
+    const detailCharts = await getDashboardDetailCharts(
+        siteId,
+        period,
+        hiddenCharts
+    );
 
-    const referrerStats = isChartVisible("referrers")
-        ? await getReferrerStats(siteId, period)
-        : null;
-
-    const deviceStats = isChartVisible("devices")
-        ? await getDeviceStats(siteId, period)
-        : null;
-
-    const browserStats = isChartVisible("browsers")
-        ? await getBrowserStats(siteId, period)
-        : null;
-
-    const countryStats = isChartVisible("countries")
-        ? await getCountryStats(siteId, period)
-        : null;
-
-    const operatingSystemStats = isChartVisible("operating_systems")
-        ? await getOperatingSystemStats(siteId, period)
-        : null;
-
-    const languageStats = isChartVisible("languages")
-        ? await getLanguageStats(siteId, period)
-        : null;
-
-
-    const hasVisibleDetails = [
-        topPages,
-        referrerStats,
-        deviceStats,
-        browserStats,
-        countryStats,
-        operatingSystemStats,
-        languageStats
-    ].some((stats) => stats !== null);
 
     const periodLabel = DASHBOARD_PERIOD_OPTIONS
         .find((option) => option.value === period)
@@ -112,7 +67,7 @@ export default async function DashboardPage({ params, searchParams }) {
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                     <div className="flex flex-wrap items-center gap-3">
-                        <h1 className="min-w-0 break-words text-3xl font-semibold tracking-tight">
+                        <h1 className="min-w-0 wrap-break-word text-3xl font-semibold tracking-tight">
                             {site.site_name}
                         </h1>
 
@@ -151,7 +106,7 @@ export default async function DashboardPage({ params, searchParams }) {
                         ))}
                     </div>
 
-                    <RefreshDashboardButton />
+                    <RefreshDashboardButton/>
                 </div>
             </div>
 
@@ -187,37 +142,16 @@ export default async function DashboardPage({ params, searchParams }) {
                     />
                 )}
             </div>
-            {hasVisibleDetails && (
+            {detailCharts.length > 0 && (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    {topPages !== null && (
-                        <TopPages topPages={topPages} />
-                    )}
-
-                    {referrerStats !== null && (
-                        <ReferrerStats referrerStats={referrerStats} />
-                    )}
-
-                    {deviceStats !== null && (
-                        <DeviceStats deviceStats={deviceStats} />
-                    )}
-
-                    {browserStats !== null && (
-                        <BrowserStats browserStats={browserStats} />
-                    )}
-
-                    {countryStats !== null && (
-                        <CountryStats countryStats={countryStats} />
-                    )}
-
-                    {operatingSystemStats !== null && (
-                        <OperatingSystemStats
-                            operatingSystemStats={operatingSystemStats}
+                    {detailCharts.map(chart => (
+                        <StatsBarList
+                            key={chart.id}
+                            title={chart.title}
+                            items={chart.items}
+                            emptyMessage={chart.emptyMessage}
                         />
-                    )}
-
-                    {languageStats !== null && (
-                        <LanguageStats languageStats={languageStats} />
-                    )}
+                    ))}
                 </div>
             )}
         </main>
